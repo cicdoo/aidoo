@@ -29,6 +29,7 @@ except ImportError:  # non-Unix (dev only; production is Linux)
     resource = None
 
 from odoo import _, api, models
+from odoo.exceptions import UserError
 from odoo.modules.registry import Registry
 
 from .aidoo_session import TITLE_CLOSE, TITLE_OPEN
@@ -94,11 +95,21 @@ class AiAssistantRunner(models.AbstractModel):
         # service account when persona-driven, else the invoking user). Tools
         # still run as session.user_id — see ctx["uid"] below.
         cred_user = session._credential_user()
-        if not session.persona_id and cred_user != session.user_id:
+        try:
+            oauth_env = {} if native else adapter._oauth_env(cred_user)
+        except UserError:
+            # A login found dead while renewing it is dropped (see the Claude
+            # adapter); a shared account may now apply. Re-resolve once.
+            fallback = session._credential_user()
+            if fallback == cred_user:
+                raise
+            cred_user = fallback
+            oauth_env = adapter._oauth_env(cred_user)
+        own = session.persona_id.bot_user_id or session.user_id
+        if cred_user != own:
             _logger.info("AI assistant: session %s (user %s) runs on shared %s "
                          "account (service user %s)", session.id,
                          session.user_id.id, session.provider, cred_user.id)
-        oauth_env = {} if native else adapter._oauth_env(cred_user)
         # Align the CLI's stored account identity with the credential user (Claude).
         if not native:
             adapter._sync_cli_account(cred_user)

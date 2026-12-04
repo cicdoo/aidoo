@@ -460,18 +460,16 @@ class AiAssistantSession(models.Model):
         invoking user. Tool execution still runs as ``user_id`` — this only
         governs which provider credentials are loaded.
 
-        A user with no login of their own for the session's provider falls back
-        to a shared account (``aidoo.shared.account``) that allows them; their
-        personal login always wins."""
+        When that login is missing (or was dropped as dead), the session falls
+        back to a shared account (``aidoo.shared.account``) that allows the
+        invoking user; an own login always wins."""
         self.ensure_one()
-        if self.persona_id:
-            return self.persona_id.bot_user_id
-        user = self.user_id
-        if not user or self._adapter()._is_authenticated(user.sudo()):
-            return user
+        own = self.persona_id.bot_user_id if self.persona_id else self.user_id
+        if not own or self._adapter()._is_authenticated(own.sudo()):
+            return own
         shared = self.env["aidoo.shared.account"].sudo()._for_user(
-            user, self.provider)
-        return shared.bot_user_id if shared else user
+            self.user_id, self.provider)
+        return shared.bot_user_id if shared else own
 
     def _run_identity(self, tools):
         """The identity block injected into the prompt for a run.
@@ -1581,7 +1579,7 @@ class AiAssistantSession(models.Model):
             return
 
         adapter = session._adapter()
-        if not adapter._is_authenticated(persona.bot_user_id.sudo()):
+        if not adapter._is_authenticated(session._credential_user().sudo()):
             session._post_bot_message(_(
                 "This persona isn't connected yet. Ask an administrator to "
                 "connect its %s account.") % adapter._provider_label)

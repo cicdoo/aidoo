@@ -4,7 +4,11 @@
 # Dual-licensed: open source (LGPL-3, see LICENSE) or commercial (see COMMERCIAL_LICENSE.md).
 """Shared provider accounts: personal login first, shared account as fallback,
 limited by allowed users / groups. Uses Z.AI (an API-key file, no network)."""
+import json
+import os
 import tempfile
+import time
+from unittest.mock import MagicMock, patch
 
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
@@ -110,21 +114,35 @@ class TestSharedAccount(TransactionCase):
         with self.assertRaisesRegex(UserError, "no shared account"):
             session.send_message("hi")
 
-    def test_persona_session_keeps_persona_account(self):
+    def _persona_session(self, user, persona):
+        return self.env["aidoo.session"].create({
+            "user_id": user.id, "provider": "zai", "persona_id": persona.id})
+
+    def test_persona_own_login_wins(self):
         self._shared()
         persona = self.env["aidoo.persona"].create(
             {"name": "SharedTestBot", "provider": "zai"})
         self.assertTrue(persona.bot_user_id.login.startswith("aidoo_persona_"))
-        session = self.env["aidoo.session"].create({
-            "user_id": self.alice.id, "provider": "zai",
-            "persona_id": persona.id})
-        self.assertEqual(session._credential_user(), persona.bot_user_id)
         # Connect flow still works on personas after moving it to the mixin.
         persona.api_key_input = "sk-persona"
         persona.action_auth_set_key()
         self.assertTrue(persona.authenticated)
+        session = self._persona_session(self.alice, persona)
+        self.assertEqual(session._credential_user(), persona.bot_user_id)
+
+    def test_disconnected_persona_falls_back_for_allowed_caller(self):
+        acc = self._shared(allowed_user_ids=[(6, 0, self.alice.ids)])
+        persona = self.env["aidoo.persona"].create(
+            {"name": "SharedTestBot", "provider": "zai"})
+        persona.api_key_input = "sk-persona"
+        persona.action_auth_set_key()
         persona.action_auth_logout()
         self.assertFalse(persona.authenticated)
+        self.assertEqual(self._persona_session(self.alice, persona)._credential_user(),
+                         acc.bot_user_id)
+        # The caller (not the persona) must be allowed.
+        self.assertEqual(self._persona_session(self.bob, persona)._credential_user(),
+                         persona.bot_user_id)
 
     def test_plain_users_cannot_manage(self):
         acc = self._shared()
@@ -143,3 +161,45 @@ class TestSharedAccount(TransactionCase):
         bot = acc.bot_user_id
         acc.unlink()
         self.assertFalse(bot.exists())
+
+
+@tagged("post_install", "-at_install", "aidoo")
+class TestClaudeDeadRefresh(TransactionCase):
+    """A refresh refused with invalid_grant drops the login so a shared account
+    can take over; any other refusal keeps it."""
+
+    def setUp(self):
+        super().setUp()
+        self.env["ir.config_parameter"].sudo().set_param(
+            "aidoo.claude.home_root", tempfile.mkdtemp(prefix="aidoo_dead_"))
+        self.claude = self.env["aidoo.provider.claude"]
+        self.user = new_test_user(self.env, login="dead_refresh_user",
+                                  groups="base.group_user,aidoo.group_ai_user")
+        path = self.claude._credentials_path(self.user)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump({"claudeAiOauth": {
+                "accessToken": "at", "refreshToken": "rt",
+                "expiresAt": int((time.time() - 3600) * 1000)}}, f)
+        self.path = path
+
+    def _refuse(self, body):
+        resp = MagicMock(status_code=400, text=json.dumps(body))
+        resp.json.return_value = body
+        return patch("odoo.addons.aidoo.models.providers.claude.requests.post",
+                     return_value=resp)
+
+    def test_invalid_grant_drops_login(self):
+        self.assertTrue(self.claude._is_authenticated(self.user))
+        with self._refuse({"error": "invalid_grant",
+                           "error_description": "Refresh token expired"}):
+            with self.assertRaises(UserError):
+                self.claude._refresh_credentials(self.user)
+        self.assertFalse(os.path.exists(self.path))
+        self.assertFalse(self.claude._is_authenticated(self.user))
+
+    def test_other_refusal_keeps_login(self):
+        with self._refuse({"error": "invalid_request"}):
+            with self.assertRaises(UserError):
+                self.claude._refresh_credentials(self.user)
+        self.assertTrue(os.path.exists(self.path))

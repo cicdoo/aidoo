@@ -427,6 +427,18 @@ class AidooProviderClaude(AidooProvider):
         if resp.status_code != 200:
             _logger.warning("Claude token refresh for user %s rejected (%s): %s",
                             user.id, resp.status_code, resp.text[:500])
+            try:
+                error = (resp.json() or {}).get("error")
+            except ValueError:
+                error = None
+            if error == "invalid_grant":
+                # The refresh token is permanently dead (expired or revoked).
+                # Drop the login on every node so the account reads as
+                # disconnected and a shared account can take over, instead of
+                # failing every turn on the same token.
+                _logger.error("Claude login for user %s is dead (%s); removing it",
+                              user.id, resp.text[:200])
+                self._remove_user_files(user, (self._credentials_path(user),))
             raise UserError(_(
                 "Claude refused to renew the session for %(who)s (HTTP %(code)s). "
                 "Reconnect the account.", who=who, code=resp.status_code))
