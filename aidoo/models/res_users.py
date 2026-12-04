@@ -80,6 +80,12 @@ class ResUsers(models.Model):
         self.ensure_one()
         return self._ai_provider(provider)._is_authenticated(self)
 
+    def _ai_shared_account(self, provider):
+        """The shared account this user falls back to for ``provider`` (empty
+        when they have none). Does not consider the user's own login."""
+        self.ensure_one()
+        return self.env["aidoo.shared.account"].sudo()._for_user(self, provider)
+
     def _ai_auth_states(self):
         """Map of provider code -> bool (connected?) for this user."""
         self.ensure_one()

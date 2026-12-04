@@ -458,11 +458,20 @@ class AiAssistantSession(models.Model):
         For a persona-driven session that is the persona's dedicated service
         account (so it uses the persona's own AI provider account); otherwise the
         invoking user. Tool execution still runs as ``user_id`` — this only
-        governs which provider credentials are loaded."""
+        governs which provider credentials are loaded.
+
+        A user with no login of their own for the session's provider falls back
+        to a shared account (``aidoo.shared.account``) that allows them; their
+        personal login always wins."""
         self.ensure_one()
         if self.persona_id:
             return self.persona_id.bot_user_id
-        return self.user_id
+        user = self.user_id
+        if not user or self._adapter()._is_authenticated(user.sudo()):
+            return user
+        shared = self.env["aidoo.shared.account"].sudo()._for_user(
+            user, self.provider)
+        return shared.bot_user_id if shared else user
 
     def _run_identity(self, tools):
         """The identity block injected into the prompt for a run.
@@ -1259,7 +1268,8 @@ class AiAssistantSession(models.Model):
                     persona=self.persona_id.name,
                     provider=adapter._provider_label))
             raise UserError(_(
-                "You need to connect your %s account before chatting.")
+                "You need to connect your %s account before chatting (no shared "
+                "account is available to you for this provider).")
                 % adapter._provider_label)
 
         paths, atts = self._materialize_attachments(attachment_ids)

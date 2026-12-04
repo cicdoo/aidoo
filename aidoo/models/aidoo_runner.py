@@ -94,6 +94,10 @@ class AiAssistantRunner(models.AbstractModel):
         # service account when persona-driven, else the invoking user). Tools
         # still run as session.user_id — see ctx["uid"] below.
         cred_user = session._credential_user()
+        if not session.persona_id and cred_user != session.user_id:
+            _logger.info("AI assistant: session %s (user %s) runs on shared %s "
+                         "account (service user %s)", session.id,
+                         session.user_id.id, session.provider, cred_user.id)
         oauth_env = {} if native else adapter._oauth_env(cred_user)
         # Align the CLI's stored account identity with the credential user (Claude).
         if not native:

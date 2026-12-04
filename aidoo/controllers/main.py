@@ -46,7 +46,11 @@ class AiAssistantChat(http.Controller):
             if getattr(adapter, "_experimental", False) and not adapter._pconfig("enabled"):
                 continue
             desc = adapter._descriptor()
-            desc["authenticated"] = user._ai_is_authenticated(code)
+            personal = user._ai_is_authenticated(code)
+            shared = False if personal else user._ai_shared_account(code)
+            desc["personal_authenticated"] = personal
+            desc["shared_account"] = shared.name if shared else False
+            desc["authenticated"] = bool(personal or shared)
             out.append(desc)
         # Skills the caller may use (own + shared) — record-rule filtered.
         skills = request.env["aidoo.skill"].search([])

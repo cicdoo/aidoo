@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 CICDoo (https://cicdoo.com)
+     SPDX-License-Identifier: LGPL-3.0-or-later OR LicenseRef-Aidoo-Commercial -->
+<odoo>
+
+    <record id="view_aidoo_shared_account_list" model="ir.ui.view">
+        <field name="name">aidoo.shared.account.list</field>
+        <field name="model">aidoo.shared.account</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="provider"/>
+                <field name="allowed_user_ids" widget="many2many_tags"
+                       optional="show"/>
+                <field name="allowed_group_ids" widget="many2many_tags"
+                       optional="show"/>
+                <field name="authenticated" widget="boolean_toggle" readonly="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_aidoo_shared_account_form" model="ir.ui.view">
+        <field name="name">aidoo.shared.account.form</field>
+        <field name="model">aidoo.shared.account</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger"
+                            invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Company Claude account"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="provider"/>
+                            <field name="allowed_user_ids" widget="many2many_tags"/>
+                            <field name="allowed_group_ids" widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <field name="authenticated" widget="boolean_toggle"
+                                   readonly="1"/>
+                            <field name="sequence"/>
+                            <field name="bot_user_id" invisible="not bot_user_id"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <div class="text-muted mb-3">
+                        Users who have not connected their own account for this
+                        provider chat on this one instead. A personal login always
+                        takes precedence. Leave Allowed Users and Allowed Groups
+                        empty to let every AI Assistant user fall back to it. Tools
+                        still run with each user's own Odoo rights.
+                    </div>
+                    <field name="note" placeholder="Internal notes (plan, owner, renewal...)"/>
+
+                    <separator string="Provider Account"/>
+                    <div class="text-muted mb-2">
+                        Connect the shared account. The method depends on the
+                        provider: API key or credential import for Z.AI / Gemini /
+                        Grok; OAuth login for Claude / Codex / Antigravity.
+                    </div>
+                    <group>
+                        <group string="API key / credentials">
+                            <field name="api_key_input" password="True"
+                                   placeholder="Paste API key"/>
+                            <button name="action_auth_set_key" type="object"
+                                    string="Connect with API key"
+                                    class="btn-primary"/>
+                            <field name="creds_input"
+                                   placeholder="Paste credentials JSON"/>
+                            <button name="action_auth_import" type="object"
+                                    string="Import credentials"/>
+                        </group>
+                        <group string="OAuth login">
+                            <button name="action_auth_start" type="object"
+                                    string="Start login"/>
+                            <field name="auth_hint" readonly="1"/>
+                            <field name="code_input"
+                                   placeholder="Paste login code"/>
+                            <button name="action_auth_complete" type="object"
+                                    string="Complete login" class="btn-primary"/>
+                        </group>
+                    </group>
+                    <div>
+                        <button name="action_auth_logout" type="object"
+                                string="Disconnect account" class="btn-secondary"
+                                confirm="Disconnect this shared provider account? Users relying on it will need their own login."/>
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_aidoo_shared_account_search" model="ir.ui.view">
+        <field name="name">aidoo.shared.account.search</field>
+        <field name="model">aidoo.shared.account</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="provider"/>
+                <filter name="archived" string="Archived"
+                        domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_provider" string="Provider"
+                            context="{'group_by': 'provider'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_aidoo_shared_account" model="ir.actions.act_window">
+        <field name="name">Shared Accounts</field>
+        <field name="res_model">aidoo.shared.account</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a shared AI provider account</p>
+            <p>Connect one provider account centrally and let users without
+               their own login chat on it. Personal logins keep working and
+               take precedence.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_ai_shared_accounts" name="Shared Accounts"
+              parent="menu_ai_root" action="action_aidoo_shared_account"
+              sequence="13" groups="group_ai_manager"/>
+
+</odoo>

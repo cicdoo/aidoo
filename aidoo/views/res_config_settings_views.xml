@@ -45,6 +45,18 @@
                         </setting>
                     </block>
 
+                    <block title="Shared Accounts" name="aidoo_shared_accounts">
+                        <setting string="Shared Provider Accounts"
+                                 help="Connect a provider account (Claude, Codex, Gemini, ...) once and let users without their own login chat on it. Personal logins keep working and take precedence; each shared account can be limited to users or groups.">
+                            <div class="mt-2">
+                                <field name="aidoo_shared_account_count" class="oe_inline" readonly="1"/> configured
+                            </div>
+                            <button name="action_open_aidoo_shared_accounts" type="object"
+                                    string="Manage Shared Accounts" icon="oi-arrow-right"
+                                    class="btn-link"/>
+                        </setting>
+                    </block>
+
                     <block title="Remote MCP Server" name="aidoo_mcp">
                         <setting string="Enable Remote MCP Server"
                                  help="Lets external MCP clients (ChatGPT, Claude, Cursor, ...) call the assistant's tools over HTTP. Enabled by default; untick to disable.">

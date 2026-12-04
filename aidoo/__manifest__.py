@@ -22,11 +22,13 @@ tools exposed over a sandboxed MCP bridge:
   an opt-in per-user grant, off by default.
 * Replies stream into the chat in real time over the Odoo bus.
 
-Authentication is per-user and per-provider (no shared subscription): each user
-connects their own account from the chat — Claude via OAuth, Codex via device
-code, Gemini/Grok by importing credentials or an API key — stored privately in a
-per-user, per-provider config dir. Chatting is gated until the conversation's
-provider is connected.
+Authentication is per-user and per-provider: each user connects their own
+account from the chat — Claude via OAuth, Codex via device code, Gemini/Grok by
+importing credentials or an API key — stored privately in a per-user,
+per-provider config dir. Administrators can also connect **Shared Accounts**
+(limited to chosen users or groups) that users without their own login fall
+back to; a personal login always takes precedence. Chatting is gated until the
+conversation's provider is connected, personally or through a shared account.
 
 Claude drives its CLI on the server (binary required); Codex, Gemini, Grok,
 Z.AI and the opt-in Antigravity are native in-process providers — they talk to the provider's backend
@@ -51,6 +53,7 @@ directly from Python, no binary needed.
         'views/aidoo_scheduled_views.xml',
         'views/aidoo_skill_views.xml',
         'views/aidoo_persona_views.xml',
+        'views/aidoo_shared_account_views.xml',
         'views/aidoo_change_request_views.xml',
         'views/oauth_templates.xml',
     ],

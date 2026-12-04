@@ -203,13 +203,29 @@
 
                         <div t-if="state.authError" class="alert alert-danger mt-3 mb-0"
                              t-esc="state.authError"/>
+                        <div t-if="state.connectOwn" class="mt-3">
+                            <button type="button" class="btn btn-link btn-sm text-muted"
+                                    t-on-click="backToShared">
+                                <i class="fa fa-arrow-left me-1"/>Keep using the shared account
+                            </button>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Chat surface (current provider connected) -->
                 <t t-if="isAuthed">
                     <div class="o_ai_auth_bar d-flex align-items-center justify-content-end px-3 py-1 border-bottom small">
-                        <button type="button" class="btn btn-link btn-sm p-0 text-muted"
+                        <t t-if="sharedAccount">
+                            <span class="text-muted me-2">
+                                <i class="fa fa-users me-1"/>Using shared account: <b t-esc="sharedAccount"/>
+                            </span>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-muted"
+                                    t-att-disabled="state.running"
+                                    t-on-click="connectOwnAccount">
+                                <i class="fa fa-sign-in me-1"/>Connect your own <t t-esc="currentProvider.label"/>
+                            </button>
+                        </t>
+                        <button t-else="" type="button" class="btn btn-link btn-sm p-0 text-muted"
                                 t-att-disabled="state.running"
                                 t-on-click="disconnectProvider">
                             <i class="fa fa-sign-out me-1"/>Re-authenticate / Disconnect <t t-esc="currentProvider.label"/>
