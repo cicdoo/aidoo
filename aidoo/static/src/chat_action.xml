@@ -126,14 +126,19 @@
                                     class="btn btn-primary btn-lg" t-on-click="this._startAuth">
                                 <i class="oi me-2" data-icon="login"/> Login with <t t-out="this.currentProvider.label"/>
                             </button>
+                            <div t-if="this.state.authStep === 'idle' and this.currentProvider.auth_code_help"
+                                 class="alert alert-info text-start mt-3 mb-0">
+                                <t t-out="this.currentProvider.auth_code_help"/>
+                            </div>
                             <div t-if="this.state.authStep !== 'idle'" class="text-start">
                                 <p class="mb-2">
                                     1. Authorize in the tab that just opened.<br/>
-                                    2. Copy the code shown and paste it below.
+                                    <t t-if="this.currentProvider.auth_code_help">2. <t t-out="this.currentProvider.auth_code_help"/></t>
+                                    <t t-else="">2. Copy the code shown and paste it below.</t>
                                 </p>
                                 <div class="input-group mb-2">
                                     <input type="text" class="form-control"
-                                           placeholder="Paste authorization code here"
+                                           t-att-placeholder="this.currentProvider.auth_code_placeholder or 'Paste authorization code here'"
                                            t-att-value="this.state.authCode"
                                            t-on-input="(ev) => this.state.authCode = ev.target.value"
                                            t-on-keydown="(ev) => ev.key === 'Enter' &amp;&amp; this._completeAuth()"/>
@@ -202,13 +207,29 @@
 
                         <div t-if="this.state.authError" class="alert alert-danger mt-3 mb-0"
                              t-out="this.state.authError"/>
+                        <div t-if="this.state.connectOwn" class="mt-3">
+                            <button type="button" class="btn btn-link btn-sm text-muted"
+                                    t-on-click="this.backToShared">
+                                <i class="oi me-1" data-icon="arrow_back"/>Keep using the shared account
+                            </button>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Chat surface (current provider connected) -->
                 <t t-if="this.isAuthed">
                     <div class="o_ai_auth_bar d-flex align-items-center justify-content-end px-3 py-1 border-bottom small">
-                        <button type="button" class="btn btn-link btn-sm p-0 text-muted"
+                        <t t-if="this.sharedAccount">
+                            <span class="text-muted me-2">
+                                <i class="oi me-1" data-icon="group"/>Using shared account: <b t-out="this.sharedAccount"/>
+                            </span>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-muted"
+                                    t-att-disabled="this.state.running"
+                                    t-on-click="this.connectOwnAccount">
+                                <i class="oi me-1" data-icon="login"/>Connect your own <t t-out="this.currentProvider.label"/>
+                            </button>
+                        </t>
+                        <button t-else="" type="button" class="btn btn-link btn-sm p-0 text-muted"
                                 t-att-disabled="this.state.running"
                                 t-on-click="this.disconnectProvider">
                             <i class="oi me-1" data-icon="logout"/>Re-authenticate / Disconnect <t t-out="this.currentProvider.label"/>

@@ -87,7 +87,9 @@ class ResConfigSettings(models.TransientModel):
              "a per-user / shared API key.")
     aidoo_gemini_api_key = fields.Char(
         string="Shared Gemini API Key", config_parameter="aidoo.gemini.api_key",
-        help="Optional fallback key used when a user has no personal key.")
+        help="Legacy fallback key used by EVERY user without a personal key, with no "
+             "access control (it also hides Shared Accounts for this provider). "
+             "Prefer a Shared Account, which can be limited to users/groups.")
     aidoo_gemini_cloud_project = fields.Char(
         string="Shared Google Cloud Project",
         config_parameter="aidoo.gemini.cloud_project",
@@ -113,7 +115,10 @@ class ResConfigSettings(models.TransientModel):
         string="Grok Authentication Mode",
         config_parameter="aidoo.grok.auth_mode", default="oauth_import")
     aidoo_grok_api_key = fields.Char(
-        string="Shared xAI API Key", config_parameter="aidoo.grok.api_key")
+        string="Shared xAI API Key", config_parameter="aidoo.grok.api_key",
+        help="Legacy fallback key used by EVERY user without a personal key, with no "
+             "access control (it also hides Shared Accounts for this provider). "
+             "Prefer a Shared Account, which can be limited to users/groups.")
     aidoo_grok_output_format = fields.Selection(
         [("streaming-json", "Streaming JSON"), ("json", "Single JSON")],
         string="Grok Output Format",
@@ -131,21 +136,22 @@ class ResConfigSettings(models.TransientModel):
              "platform variant if your subscription is on open.bigmodel.cn.")
     aidoo_zai_api_key = fields.Char(
         string="Shared Z.AI API Key", config_parameter="aidoo.zai.api_key",
-        help="Optional fallback key used when a user has no personal key.")
+        help="Legacy fallback key used by EVERY user without a personal key, with no "
+             "access control (it also hides Shared Accounts for this provider). "
+             "Prefer a Shared Account, which can be limited to users/groups.")
 
     aidoo_antigravity_enabled = fields.Boolean(
         string="Enable Antigravity (experimental)",
         config_parameter="aidoo.antigravity.enabled", default=False,
-        help="Show the experimental Antigravity (agy) provider in the picker. "
-             "Its web tools cannot be sandboxed (ungated internet access) — do "
-             "not enable for zero-trust deployments. See SECURITY.md.")
-    aidoo_antigravity_cli_path = fields.Char(
-        string="Antigravity CLI Path",
-        config_parameter="aidoo.antigravity.cli_path",
-        help="Absolute path to the agy binary. Empty = auto-detect (PATH).")
+        help="Show the Antigravity provider in the picker. It is native (no "
+             "binary to install) and uses each user's Google subscription "
+             "through Antigravity's unofficial OAuth client. Opt-in because "
+             "using that client outside the official app may breach Google's "
+             "terms of service and put the Google account at risk. See "
+             "SECURITY.md.")
     aidoo_antigravity_model = fields.Char(
         string="Antigravity Model", config_parameter="aidoo.antigravity.model",
-        default="", help="Empty uses the account default model.")
+        default="", help="Empty uses gemini-3-flash.")
 
     # --- Shared run controls ---
     aidoo_max_turns = fields.Integer(
@@ -224,6 +230,18 @@ class ResConfigSettings(models.TransientModel):
         help="Only these server actions may be run via run_server_action. "
              "Empty = none. A 'code' server action runs arbitrary Python, so "
              "only allowlist actions you trust.")
+
+    aidoo_shared_account_count = fields.Integer(
+        string="Shared Accounts", compute="_compute_aidoo_shared_account_count")
+
+    def _compute_aidoo_shared_account_count(self):
+        count = self.env["aidoo.shared.account"].sudo().search_count([])
+        for rec in self:
+            rec.aidoo_shared_account_count = count
+
+    def action_open_aidoo_shared_accounts(self):
+        return self.env["ir.actions.act_window"]._for_xml_id(
+            "aidoo.action_aidoo_shared_account")
 
     def get_values(self):
         res = super().get_values()

@@ -30,7 +30,9 @@ export class AiChatAction extends Component {
         this.notification = useService("notification");
         this.dialog = useService("dialog");
         this.state = proxy({
-            providers: [],          // [{code,label,accent,auth_mode,authenticated}]
+            providers: [],          // [{code,label,accent,auth_mode,authenticated,
+                                    //   personal_authenticated,shared_account}]
+            connectOwn: false,      // on a shared account, user opened their own login
             selectedProvider: "claude",  // provider for the next new conversation
             skills: [],             // [{id, name, description}] the user may use
             currentSkillIds: [],    // skills on the open conversation
@@ -105,7 +107,33 @@ export class AiChatAction extends Component {
     }
 
     get isAuthed() {
-        return !!this.currentProvider.authenticated;
+        return !!this.currentProvider.authenticated && !this.state.connectOwn;
+    }
+
+    /** Name of the shared account the current provider runs on, or "" when the
+     *  user chats on their own login. */
+    get sharedAccount() {
+        const p = this.currentProvider;
+        return (p && !p.personal_authenticated && p.shared_account) || "";
+    }
+
+    connectOwnAccount() {
+        this._resetAuthForms();
+        this.state.connectOwn = true;
+    }
+
+    backToShared() {
+        this._resetAuthForms();
+        this.state.connectOwn = false;
+    }
+
+    async _reloadProviders() {
+        try {
+            const info = await rpc("/aidoo/providers");
+            this.state.providers = info.providers;
+        } catch {
+            // keep the current catalogue; the next page load refreshes it
+        }
     }
 
     _setAuthed(code, value) {
@@ -250,6 +278,12 @@ export class AiChatAction extends Component {
 
     async _onAuthSuccess() {
         this._setAuthed(this.state.currentProvider, true);
+        const p = this._provider(this.state.currentProvider);
+        if (p) {
+            p.personal_authenticated = true;
+            p.shared_account = false;
+        }
+        this.state.connectOwn = false;
         this._resetAuthForms();
         await this._openSession(this.state.currentId);
     }
@@ -405,6 +439,8 @@ export class AiChatAction extends Component {
                 }
                 this._resetAuthForms();
                 this._setAuthed(code, false);
+                // A shared account may take over once the personal login is gone.
+                await this._reloadProviders();
             },
         });
     }
@@ -572,6 +608,7 @@ export class AiChatAction extends Component {
             limit: MESSAGE_PAGE,
         });
         this.state.currentProvider = data.provider;
+        this.state.connectOwn = false;
         this.state.contextLabel = data.context_label || "";
         this.state.currentSkillIds = data.skill_ids || [];
         this.state.messages = data.messages;

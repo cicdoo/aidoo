@@ -20,10 +20,9 @@ The persona supplies the AI account, the model, a personality (``instructions``)
 and a bundle of ``skill_ids`` whose text rides every turn's prompt.
 """
 import logging
-import re
 
 from odoo import api, fields, models, _
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 from .aidoo_session import PROVIDERS
 
@@ -32,8 +31,11 @@ _logger = logging.getLogger(__name__)
 
 class AidooPersona(models.Model):
     _name = "aidoo.persona"
+    _inherit = ["aidoo.credential.holder"]
     _description = "Aidoo AI Persona (named Discuss bot)"
     _order = "is_default desc, name"
+    _bot_login_prefix = "aidoo_persona"
+    _bot_default_name = "Persona"
 
     name = fields.Char(
         required=True, index=True,
@@ -90,19 +92,6 @@ class AidooPersona(models.Model):
              "global deny list still applies. Kwargs pass straight through, so "
              "'message_post' lets the persona post and email followers as any "
              "author.")
-    authenticated = fields.Boolean(
-        string="Account Connected", compute="_compute_authenticated",
-        help="Whether this persona's provider account has usable credentials.")
-
-    # Inputs for the backend connect flow. Secret inputs are cleared right after
-    # use (in the same request) so keys/credentials do not linger in the database.
-    api_key_input = fields.Char(string="API Key", copy=False)
-    creds_input = fields.Text(string="Credentials JSON", copy=False)
-    code_input = fields.Char(string="Login Code", copy=False)
-    auth_hint = fields.Char(
-        string="Login Instructions", readonly=True, copy=False,
-        help="URL / device code returned by the provider's login start step.")
-
     _bot_user_uniq = models.Constraint(
         "unique(bot_user_id)",
         "Each persona must have its own dedicated service account.")
@@ -127,15 +116,6 @@ class AidooPersona(models.Model):
     # ------------------------------------------------------------------
     # Provider adapter + auth state
     # ------------------------------------------------------------------
-    def _adapter(self):
-        self.ensure_one()
-        return self.env["aidoo.provider.%s" % self.provider]
-
-    def _credential_user(self):
-        """The user whose on-disk credentials this persona runs under."""
-        self.ensure_one()
-        return self.bot_user_id
-
     def action_open_chat(self):
         """Open (creating if needed) the caller's 1:1 Discuss chat with this
         persona. Same URL pattern core uses to open a channel."""
@@ -160,57 +140,9 @@ class AidooPersona(models.Model):
             if persona.bot_user_id:
                 persona.bot_user_id.sudo().email = persona.email
 
-    @api.depends("provider", "bot_user_id")
-    def _compute_authenticated(self):
-        for persona in self:
-            try:
-                persona.authenticated = bool(
-                    persona.bot_user_id
-                    and persona._adapter()._is_authenticated(
-                        persona.bot_user_id.sudo()))
-            except Exception:  # noqa: BLE001
-                persona.authenticated = False
-
     # ------------------------------------------------------------------
     # Service-account provisioning
     # ------------------------------------------------------------------
-    @api.model
-    def _unique_login(self, name):
-        base = "aidoo_persona_%s" % (
-            re.sub(r"[^a-z0-9]+", "_", (name or "persona").lower()).strip("_")
-            or "persona")
-        login, n = base, 1
-        Users = self.env["res.users"].sudo().with_context(active_test=False)
-        while Users.search_count([("login", "=", login)]):
-            n += 1
-            login = "%s_%s" % (base, n)
-        return login
-
-    @api.model
-    def _provision_bot_user(self, name, partner=None):
-        """Create the dedicated non-login **portal** service user for a persona.
-
-        It is a portal (share) user, not internal: it never logs in and never acts
-        (tools run as the invoking user), so it consumes no internal seat and only
-        holds provider credentials + the Discuss identity. When ``partner`` is
-        given, the user adopts that existing partner (used by the default persona
-        to keep the historical ``@aidoo`` identity)."""
-        # Assign only the portal group so ``share`` computes to True; omit
-        # ``password`` (a user without one cannot log in, and password=False would
-        # trip res.users' password-hash inverse). Portal users must notify by
-        # email (mail DB constraint).
-        vals = {
-            "name": name or _("Persona"),
-            "login": self._unique_login(name),
-            "active": True,
-            "group_ids": [(6, 0, self.env.ref("base.group_portal").ids)],
-            "notification_type": "email",
-        }
-        if partner:
-            vals["partner_id"] = partner.id
-        return self.env["res.users"].sudo().with_context(
-            no_reset_password=True).create(vals)
-
     @api.model
     def _demote_bot_users_to_portal(self):
         """Convert any persona service user still carrying the internal-user group
@@ -229,11 +161,6 @@ class AidooPersona(models.Model):
         raw = self.action_method_patterns or ""
         return [p.strip() for p in raw.split(",") if p.strip()]
 
-    def _check_manager(self):
-        if not (self.env.su or self.env.user.has_group("aidoo.group_ai_manager")):
-            raise AccessError(_(
-                "Only an AI Assistant Manager can manage personas."))
-
     @api.model_create_multi
     def create(self, vals_list):
         # Create/write/unlink are already restricted to AI managers by the ACL
@@ -251,85 +178,6 @@ class AidooPersona(models.Model):
         res = super().unlink()
         bots.sudo().unlink()  # cascade cleans the service accounts
         return res
-
-    # ------------------------------------------------------------------
-    # Backend connect flow — reuse the provider adapter _auth_* methods,
-    # scoped to this persona's service account instead of the current user.
-    # ------------------------------------------------------------------
-    def _notify(self, message, title=None, sticky=False, kind="info"):
-        return {
-            "type": "ir.actions.client",
-            "tag": "display_notification",
-            "params": {
-                "title": title or _("Aidoo"),
-                "message": message,
-                "type": kind,
-                "sticky": sticky,
-            },
-        }
-
-    def action_auth_set_key(self):
-        self.ensure_one()
-        self._check_manager()
-        key = (self.api_key_input or "").strip()
-        if not key:
-            raise UserError(_("Enter an API key first."))
-        self._adapter()._auth_set_key(self.bot_user_id.sudo(), key)
-        self.api_key_input = False  # never persist the secret
-        self._compute_authenticated()
-        return self._notify(
-            _("%s is now connected.") % self.name,
-            title=self.name, kind="success")
-
-    def action_auth_import(self):
-        self.ensure_one()
-        self._check_manager()
-        blob = (self.creds_input or "").strip()
-        if not blob:
-            raise UserError(_("Paste the credentials JSON first."))
-        self._adapter()._auth_import(self.bot_user_id.sudo(), blob)
-        self.creds_input = False
-        self._compute_authenticated()
-        return self._notify(
-            _("%s is now connected.") % self.name,
-            title=self.name, kind="success")
-
-    def action_auth_start(self):
-        self.ensure_one()
-        self._check_manager()
-        res = self._adapter()._auth_start(self.bot_user_id.sudo()) or {}
-        url = res.get("url") or ""
-        code = res.get("code")
-        hint = url
-        if code:
-            hint = _("Open %(url)s and enter code %(code)s") % {
-                "url": url, "code": code}
-        self.auth_hint = hint
-        return self._notify(
-            hint or _("Follow the provider login, then paste the code below."),
-            title=_("Complete login"), sticky=True)
-
-    def action_auth_complete(self):
-        self.ensure_one()
-        self._check_manager()
-        code = (self.code_input or "").strip()
-        self._adapter()._auth_complete(self.bot_user_id.sudo(), code or None)
-        self.code_input = False
-        self.auth_hint = False
-        self._compute_authenticated()
-        return self._notify(
-            _("%s is now connected.") % self.name,
-            title=self.name, kind="success")
-
-    def action_auth_logout(self):
-        self.ensure_one()
-        self._check_manager()
-        self._adapter()._auth_logout(self.bot_user_id.sudo())
-        self._adapter()._cred_sync(self.bot_user_id.sudo(), force=True)
-        self._compute_authenticated()
-        return self._notify(
-            _("%s has been disconnected.") % self.name,
-            title=self.name, kind="warning")
 
     # ------------------------------------------------------------------
     # Default persona (the built-in "Aidoo", adopts the legacy bot partner)

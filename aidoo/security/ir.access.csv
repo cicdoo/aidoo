@@ -18,3 +18,4 @@ access_aidoo_session_folder_user,aidoo.session.folder.user,aidoo.session.folder,
 access_aidoo_session_folder_manager,aidoo.session.folder.manager,aidoo.session.folder,aidoo.group_ai_manager,crud,
 access_aidoo_change_request_user,aidoo.change.request.user,aidoo.change.request,aidoo.group_ai_user,cru,"['|', ('proposer_id', '=', user.id), ('persona_id.principal_user_ids', 'in', user.id)]"
 access_aidoo_change_request_manager,aidoo.change.request.manager,aidoo.change.request,aidoo.group_ai_manager,crud,
+access_aidoo_shared_account_manager,aidoo.shared.account.manager,aidoo.shared.account,aidoo.group_ai_manager,crud,
