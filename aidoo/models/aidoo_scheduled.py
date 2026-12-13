@@ -22,6 +22,10 @@ from .aidoo_session import PROVIDERS
 
 _logger = logging.getLogger(__name__)
 
+# How soon a scheduled agent whose launch failed is tried again (capped by its
+# own interval, so a 5-minute agent keeps its 5-minute rhythm).
+LAUNCH_RETRY = relativedelta(hours=1)
+
 
 class AidooScheduled(models.Model):
     _name = "aidoo.scheduled"
@@ -138,12 +142,38 @@ class AidooScheduled(models.Model):
                 break  # busy — try again next tick, leave next_run untouched
             try:
                 agent._run_once()
-            except Exception:  # noqa: BLE001
+            except Exception as err:  # noqa: BLE001
                 _logger.exception(
                     "aidoo: scheduled agent %s failed to launch", agent.id)
-                # Reschedule anyway so one bad run doesn't wedge the agent.
-                agent.write({"next_run": now + agent._interval_delta()})
+                # Reschedule so one bad run doesn't wedge the agent, but retry
+                # within the hour: a weekly agent must not lose a whole week to
+                # a login that an admin reconnects an hour later.
+                agent.write({"next_run": min(now + agent._interval_delta(),
+                                             now + LAUNCH_RETRY)})
+                agent._note_launch_failure(err)
         return True
+
+    def _note_launch_failure(self, err):
+        """Leave the launch failure in the agent's conversation, once per
+        failure streak, so a dead login is visible in the Aidoo app rather
+        than only in the server log."""
+        self.ensure_one()
+        try:
+            session = self.env["aidoo.session"].sudo().search(
+                [("scheduled_id", "=", self.id)], order="id asc", limit=1)
+            if not session:
+                return
+            reason = (err.args[0] if getattr(err, "args", None) else "") or repr(err)
+            body = _("Scheduled run could not start: %s") % reason
+            Message = self.env["aidoo.message"].sudo()
+            last = Message.search([("session_id", "=", session.id)],
+                                  order="id desc", limit=1)
+            if last.role == "error" and last.body == body:
+                return
+            Message.create({"session_id": session.id, "role": "error", "body": body})
+        except Exception:  # noqa: BLE001
+            _logger.exception("aidoo: could not record launch failure of agent %s",
+                              self.id)
 
     def _run_context(self, session):
         """A bounded, labeled transcript of the agent's PRIOR runs to feed into
@@ -211,6 +241,10 @@ class AidooScheduled(models.Model):
             self.write({"next_run": now + self._interval_delta()})
             return session
         session = session.with_user(self.user_id)
+        # Fail before writing this run's divider when the turn cannot start
+        # (e.g. the persona's login is gone), so retries don't litter the
+        # transcript with empty runs.
+        session._check_can_send()
         # Build the prior-run context BEFORE writing this run's divider, so it
         # spans only previous runs (sized by the agent's context_mode). NB: do not
         # name this local ``context`` — Odoo's ``_()`` lang lookup introspects the

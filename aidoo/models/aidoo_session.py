@@ -1247,6 +1247,16 @@ class AiAssistantSession(models.Model):
         transcript or compounding into the next run's context."""
         self.ensure_one()
         body = (body or "").strip()
+        adapter = self._check_can_send()
+        return self._send_checked(adapter, body, attachment_ids, context_prefix,
+                                  discuss_message)
+
+    def _check_can_send(self):
+        """Raise why this session cannot start a turn right now (busy, over the
+        concurrency cap, or no connected provider account); otherwise return the
+        provider adapter. Writes nothing, so a scheduled agent can check before
+        it touches the transcript."""
+        self.ensure_one()
         if self.state == "running":
             raise UserError(_("The assistant is still working on the previous message."))
         max_runs = int(self._config("max_concurrent_runs", 0) or 0)
@@ -1269,6 +1279,10 @@ class AiAssistantSession(models.Model):
                 "You need to connect your %s account before chatting (no shared "
                 "account is available to you for this provider).")
                 % adapter._provider_label)
+        return adapter
+
+    def _send_checked(self, adapter, body, attachment_ids, context_prefix, discuss_message):
+        self.ensure_one()
 
         paths, atts = self._materialize_attachments(attachment_ids)
         pending_audio = self._pending_audio_jobs(paths, atts)

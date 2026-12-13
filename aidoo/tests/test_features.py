@@ -154,6 +154,27 @@ class TestAidooFeatures(TransactionCase):
         self.assertEqual(len(agent.session_ids), 1)
         self.assertGreater(agent.next_run, fields.Datetime.now())
 
+    def test_cron_launch_failure_retries_soon_and_is_recorded_once(self):
+        """A run that cannot start (provider disconnected) is retried within the
+        hour, not a whole interval later, writes no empty run divider, and
+        leaves one error message per failure streak in the conversation."""
+        agent = self._agent(interval_type="weeks")
+        session = agent._run_once()
+        session.state = "done"
+        before = session.message_ids
+        past = fields.Datetime.subtract(fields.Datetime.now(), minutes=1)
+        with patch("odoo.addons.aidoo.models.providers.claude."
+                   "AidooProviderClaude._is_authenticated", return_value=False):
+            for _i in range(2):
+                agent.next_run = past
+                self.env["aidoo.scheduled"]._cron_run_due()
+                self.assertLessEqual(
+                    agent.next_run, fields.Datetime.add(fields.Datetime.now(), hours=1))
+        new = session.message_ids - before
+        self.assertEqual(new.mapped("role"), ["error"])
+        self.assertIn("could not start", new.body)
+        self.assertEqual(session.state, "done")
+
     def test_cron_skips_not_due(self):
         future = fields.Datetime.add(fields.Datetime.now(), days=1)
         agent = self._agent(next_run=future)
