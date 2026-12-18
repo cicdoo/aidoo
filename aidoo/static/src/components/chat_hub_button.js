@@ -10,7 +10,6 @@ import { user } from "@web/core/user";
 // A thin view: it only toggles the panel owned by FloatingAidoo.
 export class AidooChatHubButton extends Component {
     static template = "aidoo.ChatHubButton";
-    static props = {};
 
     setup() {
         this.view = useService("aidoo_view_context").state;
