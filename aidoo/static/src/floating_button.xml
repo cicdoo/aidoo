@@ -5,18 +5,9 @@
 <templates xml:space="preserve">
 
     <t t-name="aidoo.FloatingButton">
-      <div class="o_aidoo_root" t-if="this.showFab">
-        <div class="o_aidoo_fab_wrap">
-            <button class="btn btn-primary rounded-circle shadow o_aidoo_fab_btn"
-                    t-att-title="this.panelOpen ? 'Hide Aidoo' : 'Ask Aidoo'"
-                    t-on-click="this.toggle">
-                <i class="oi" t-att-data-icon="this.panelOpen ? 'close' : 'chat'"/>
-            </button>
-        </div>
-
+      <div class="o_aidoo_root" t-if="this.panelOpen">
         <!-- Floating chat panel (overlays the view, which stays visible behind) -->
-        <div t-if="this.panelOpen"
-             t-att-class="'o_aidoo_panel d-flex flex-column shadow-lg ' + (this.state.expanded ? 'o_aidoo_panel--expanded' : '')">
+        <div t-att-class="'o_aidoo_panel d-flex flex-column shadow-lg ' + (this.state.expanded ? 'o_aidoo_panel--expanded' : '')">
             <div class="o_aidoo_panel_header d-flex align-items-center px-2 py-2">
                 <i class="oi me-2" data-icon="smart_toy"/>
                 <div class="flex-grow-1 text-truncate">

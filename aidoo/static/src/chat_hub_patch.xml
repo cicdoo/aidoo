@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 CICDoo (https://cicdoo.com)
+     SPDX-License-Identifier: LGPL-3.0-or-later OR LicenseRef-Aidoo-Commercial
+     Dual-licensed: open source (LGPL-3, see LICENSE) or commercial (see COMMERCIAL_LICENSE.md). -->
+<templates xml:space="preserve">
+
+    <!-- Last item of the bubble stack, outside the compact/non-compact branch so
+         it stays visible when Discuss is in compact mode. -->
+    <t t-inherit="mail.ChatHub" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o-mail-ChatHub-bubbles')]/div" position="inside">
+            <AidooChatHubButton/>
+        </xpath>
+    </t>
+
+</templates>

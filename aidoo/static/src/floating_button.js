@@ -2,7 +2,7 @@
 // Copyright 2026 CICDoo (https://cicdoo.com)
 // SPDX-License-Identifier: LGPL-3.0-or-later OR LicenseRef-Aidoo-Commercial
 // Dual-licensed: open source (LGPL-3, see LICENSE) or commercial (see COMMERCIAL_LICENSE.md).
-import { Component, proxy, onWillStart, onWillDestroy } from "@odoo/owl";
+import { Component, proxy, onWillStart, onWillDestroy, useListener } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { rpc } from "@web/core/network/rpc";
@@ -13,7 +13,8 @@ import { AiComposer } from "./components/composer";
 import { rpcErrorMessage } from "./utils";
 
 // Floating "Ask Aidoo" companion shown on form and list views. The button
-// (bottom-right) toggles a chat panel that floats over the current view — the
+// (embedded in Discuss's ChatHub bubble column, see chat_hub_patch.js) toggles,
+// through the `aidoo_floating` service, a chat panel that floats over the current view — the
 // record/list stays visible behind it. The panel can be expanded to a larger
 // floating window, minimized back to the button, or closed (ends the chat).
 // Seeded with the current view's context: the record on a form, or the filtered
@@ -27,8 +28,10 @@ export class FloatingAidoo extends Component {
         this.aiBus = useService("aidoo");
         // Reactive: re-renders when the current view changes.
         this.view = useService("aidoo_view_context").state;
+        // Open/closed state is shared with the ChatHub button.
+        this.floating = useService("aidoo_floating");
+        useListener(this.floating.bus, "toggle", () => this.toggle());
         this.state = proxy({
-            open: false,
             expanded: false,
             ready: false,
             contextLabel: "",
@@ -58,7 +61,7 @@ export class FloatingAidoo extends Component {
     }
 
     get panelOpen() {
-        return this.showFab && this.state.open;
+        return this.showFab && this.floating.state.open;
     }
 
     // Context payload describing what the user is looking at.
@@ -96,15 +99,16 @@ export class FloatingAidoo extends Component {
     // Panel controls
     // ------------------------------------------------------------------
     async toggle() {
-        this.state.open = !this.state.open;
-        if (this.state.open && !this.state.sessionId) {
+        const fs = this.floating.state;
+        fs.open = !fs.open;
+        if (fs.open && !this.state.sessionId) {
             await this._startSession();
         }
     }
 
     minimize() {
         // Collapse to the button, keep the conversation.
-        this.state.open = false;
+        this.floating.state.open = false;
     }
 
     toggleExpand() {
@@ -113,7 +117,7 @@ export class FloatingAidoo extends Component {
 
     close() {
         // Collapse and end the conversation (next open starts fresh).
-        this.state.open = false;
+        this.floating.state.open = false;
         this.state.expanded = false;
         if (this.state.sessionId) {
             this.aiBus.unregister(this.state.sessionId);

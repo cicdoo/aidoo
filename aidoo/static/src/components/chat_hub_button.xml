@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 CICDoo (https://cicdoo.com)
+     SPDX-License-Identifier: LGPL-3.0-or-later OR LicenseRef-Aidoo-Commercial
+     Dual-licensed: open source (LGPL-3, see LICENSE) or commercial (see COMMERCIAL_LICENSE.md). -->
+<templates xml:space="preserve">
+
+    <t t-name="aidoo.ChatHubButton">
+        <div t-if="this.visible" class="o_aidoo_hub_bubble position-relative">
+            <button class="o-mail-ChatHub-bubbleBtn btn btn-primary shadow o_aidoo_fab_btn"
+                    t-att-class="{ 'o-active': this.open }"
+                    t-att-title="this.open ? 'Hide Aidoo' : 'Ask Aidoo'"
+                    t-on-click.stop="this.onClick">
+                <i class="oi" t-att-data-icon="this.open ? 'close' : 'chat'"/>
+            </button>
+        </div>
+    </t>
+
+</templates>
