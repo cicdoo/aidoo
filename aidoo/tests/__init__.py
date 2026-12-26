@@ -24,3 +24,5 @@ from . import test_session_folders
 from . import test_change_request
 from . import test_cluster_state
 from . import test_shared_account
+from . import test_assets
+from . import test_frontend

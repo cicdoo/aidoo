@@ -4,7 +4,7 @@
 // Dual-licensed: open source (LGPL-3, see LICENSE) or commercial (see COMMERCIAL_LICENSE.md).
 import { Component, useState, onWillStart, onWillDestroy } from "@odoo/owl";
 import { registry } from "@web/core/registry";
-import { useService } from "@web/core/utils/hooks";
+import { useBus, useService } from "@web/core/utils/hooks";
 import { rpc } from "@web/core/network/rpc";
 import { user } from "@web/core/user";
 import { _t } from "@web/core/l10n/translation";
@@ -12,8 +12,9 @@ import { AiMessageList } from "./components/message_list";
 import { AiComposer } from "./components/composer";
 
 // Floating "Ask Aidoo" companion shown on form and list views. The button
-// (bottom-right) toggles a chat panel that floats over the current view — the
-// record/list stays visible behind it. The panel can be expanded to a larger
+// (embedded in Discuss's ChatHub bubble column, see chat_hub_patch.js) toggles,
+// through the `aidoo_floating` service, a chat panel that floats over the
+// current view, which stays visible behind it. The panel can be expanded to a larger
 // floating window, minimized back to the button, or closed (ends the chat).
 // Seeded with the current view's context: the record on a form, or the filtered
 // record set on a list. Mounted globally via the main_components registry.
@@ -27,8 +28,11 @@ export class FloatingAidoo extends Component {
         this.aiBus = useService("aidoo");
         // Reactive: re-renders when the current view changes.
         this.view = useState(useService("aidoo_view_context").state);
+        // Open/closed state is shared with the ChatHub button.
+        const floating = useService("aidoo_floating");
+        this.floating = useState(floating.state);
+        useBus(floating.bus, "toggle", () => this.toggle());
         this.state = useState({
-            open: false,
             expanded: false,
             ready: false,
             contextLabel: "",
@@ -58,7 +62,7 @@ export class FloatingAidoo extends Component {
     }
 
     get panelOpen() {
-        return this.showFab && this.state.open;
+        return this.showFab && this.floating.open;
     }
 
     // Context payload describing what the user is looking at.
@@ -96,15 +100,15 @@ export class FloatingAidoo extends Component {
     // Panel controls
     // ------------------------------------------------------------------
     async toggle() {
-        this.state.open = !this.state.open;
-        if (this.state.open && !this.state.sessionId) {
+        this.floating.open = !this.floating.open;
+        if (this.floating.open && !this.state.sessionId) {
             await this._startSession();
         }
     }
 
     minimize() {
         // Collapse to the button, keep the conversation.
-        this.state.open = false;
+        this.floating.open = false;
     }
 
     toggleExpand() {
@@ -113,7 +117,7 @@ export class FloatingAidoo extends Component {
 
     close() {
         // Collapse and end the conversation (next open starts fresh).
-        this.state.open = false;
+        this.floating.open = false;
         this.state.expanded = false;
         if (this.state.sessionId) {
             this.aiBus.unregister(this.state.sessionId);

@@ -400,33 +400,34 @@
 }
 
 // --- Floating "Ask Aidoo" companion (form / list views) ------------------
-.o_aidoo_fab_wrap {
-    position: fixed;
-    bottom: 24px;
-    right: 24px;
-    z-index: 1040;
+// The button is the bottom bubble of Discuss's ChatHub column (placement is
+// handled by the ChatHub); just size it like the compact/hidden bubbles.
+.o_aidoo_hub_bubble .o_aidoo_fab_btn {
+    width: $o-mail-ChatBubble-sizeBig;
+    height: $o-mail-ChatBubble-sizeBig;
+    padding: 0;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 
-    .o_aidoo_fab_btn {
-        width: 52px;
-        height: 52px;
-        padding: 0;
-        font-size: 20px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+    &:hover, &.o-active {
+        filter: brightness(1.1);
     }
 }
 
-// The chat panel floats over the view (which stays visible/usable behind it).
+// The chat panel floats over the view (which stays visible/usable behind it),
+// to the left of the ChatHub bubble column — where Discuss opens its chat
+// windows (BUBBLE_START 15 + BUBBLE 56 + 2 * BUBBLE_OUTER 10 = 91px).
 .o_aidoo_panel {
     position: fixed;
-    right: 24px;
-    bottom: 88px;                       // sits just above the FAB
+    right: 91px;
+    bottom: 10px;
     z-index: 1041;
     width: 380px;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100vw - 107px);
     height: 560px;
-    max-height: calc(100vh - 112px);
+    max-height: calc(100vh - 20px);
     background-color: $o-view-background-color;
     border: 1px solid $o-gray-300;
     border-radius: 8px;
@@ -434,8 +435,8 @@
 
     &.o_aidoo_panel--expanded {
         width: 880px;
-        max-width: calc(100vw - 48px);
-        height: calc(100vh - 112px);
+        max-width: calc(100vw - 107px);
+        height: calc(100vh - 20px);
     }
 
     .o_aidoo_panel_header {
@@ -446,6 +447,19 @@
 
     // Reuse the chat sub-components inside the compact panel.
     .o_ai_message_list { min-height: 0; flex: 1 1 auto; }
+}
+
+// Small screens: no room beside the bubble column, sit above it instead.
+@include media-breakpoint-down(md) {
+    .o_aidoo_panel,
+    .o_aidoo_panel.o_aidoo_panel--expanded {
+        left: 8px;
+        right: 8px;
+        width: auto;
+        max-width: none;
+        bottom: 70px;
+        max-height: calc(100vh - 80px);
+    }
 }
 
 // Skill picker button in the composer: keep the selected-skill label compact.

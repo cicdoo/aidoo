@@ -33,6 +33,26 @@ class TestProviders(TransactionCase):
     def _adapter(self, code):
         return self.env["aidoo.provider.%s" % code]
 
+    def test_which_searches_extra_bin_dirs(self):
+        """A CLI outside PATH is found in the extra bin dirs; PATH wins."""
+        adapter = self._adapter("claude")
+        name = "aidoo-fake-cli"
+        paths = {}
+        for d in ("extra", "path", "empty"):
+            os.mkdir(os.path.join(self.scratch, d))
+            if d != "empty":
+                paths[d] = os.path.join(self.scratch, d, name)
+                with open(paths[d], "w") as f:
+                    f.write("#!/bin/sh\n")
+                os.chmod(paths[d], 0o755)
+        dirs = (os.path.join(self.scratch, "extra"),)
+        with patch.object(type(adapter), "_extra_bin_dirs", dirs):
+            with patch.dict(os.environ, {"PATH": os.path.join(self.scratch, "empty")}):
+                self.assertEqual(adapter._which(name), paths["extra"])
+                self.assertIsNone(adapter._which(name + "-missing"))
+            with patch.dict(os.environ, {"PATH": os.path.join(self.scratch, "path")}):
+                self.assertEqual(adapter._which(name), paths["path"])
+
     def _no_audit(self):
         """Stub the separate-cursor audit writer: it can't see the uncommitted
         test session and would raise an FK error. Audit is covered by
